@@ -1,0 +1,63 @@
+diff --git a/subsys/bluetooth/host/smp.c b/subsys/bluetooth/host/smp.c
+index 45fb4fe7..fb5cb172 100644
+--- a/subsys/bluetooth/host/smp.c
++++ b/subsys/bluetooth/host/smp.c
+@@ -1821,11 +1821,26 @@ static void smp_pairing_complete(struct bt_smp *smp, uint8_t status)
+ 	}
+ }
+ 
++/* T114 bench trace: only opcodes and the defined Pairing Failed reason. */
++static void t114_smp_trace(const char *direction, const struct net_buf *buf)
++{
++	uint8_t op = buf->data[0];
++
++	if (op == BT_SMP_CMD_PAIRING_FAIL && buf->len == 2) {
++		printk("[%u ms] SMP %s op=0x05 PAIRING_FAILED reason=0x%02x\n",
++		       k_uptime_get_32(), direction, buf->data[1]);
++	} else {
++		printk("[%u ms] SMP %s op=0x%02x%s\n", k_uptime_get_32(), direction,
++		       op, op == BT_SMP_DHKEY_CHECK ? " DHKEY_CHECK" : "");
++	}
++}
++
+ static void smp_timeout(struct k_work *work)
+ {
+ 	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
+ 	struct bt_smp *smp = CONTAINER_OF(dwork, struct bt_smp, work);
+ 
++	printk("[%u ms] SMP LOCAL timeout\n", k_uptime_get_32());
+ 	LOG_ERR("SMP Timeout");
+ 
+ 	smp_pairing_complete(smp, BT_SMP_ERR_UNSPECIFIED);
+@@ -1841,9 +1856,11 @@ static void smp_send(struct bt_smp *smp, struct net_buf *buf,
+ {
+ 	__ASSERT_NO_MSG(user_data == NULL);
+ 
++	t114_smp_trace("TX", buf);
+ 	int err = bt_l2cap_send_pdu(&smp->chan, buf, cb, NULL);
+ 
+ 	if (err) {
++		printk("[%u ms] SMP TX submit_err=%d\n", k_uptime_get_32(), err);
+ 		if (err == -ENOBUFS) {
+ 			LOG_ERR("Ran out of TX buffers or contexts.");
+ 		}
+@@ -1896,7 +1913,10 @@ static int smp_error(struct bt_smp *smp, uint8_t reason)
+ 	rsp->reason = reason;
+ 
+ 	/* SMP timer is not restarted for PairingFailed so don't use smp_send */
+-	if (bt_l2cap_send_pdu(&smp->chan, buf, NULL, NULL)) {
++	t114_smp_trace("TX", buf);
++	int err = bt_l2cap_send_pdu(&smp->chan, buf, NULL, NULL);
++	if (err) {
++		printk("[%u ms] SMP TX submit_err=%d\n", k_uptime_get_32(), err);
+ 		net_buf_unref(buf);
+ 	}
+ 
+@@ -4587,6 +4607,7 @@ static int bt_smp_recv(struct bt_l2cap_chan *chan, struct net_buf *buf)
+ 		return 0;
+ 	}
+ 
++	t114_smp_trace("RX", buf);
+ 	hdr = net_buf_pull_mem(buf, sizeof(*hdr));
+ 	LOG_DBG("Received SMP code 0x%02x len %u", hdr->code, buf->len);
+ 

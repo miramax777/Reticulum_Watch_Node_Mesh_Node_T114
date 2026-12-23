@@ -1,0 +1,55 @@
+/dts-v1/;
+#include <nordic/nrf52840_qiaa.dtsi>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	model = "Heltec HT-n5262";
+	compatible = "heltec,ht-n5262";
+
+	chosen {
+		zephyr,flash = &flash0;
+		zephyr,sram = &app_sram;
+		zephyr,code-partition = &code_partition;
+		zephyr,console = &usb_console;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+		user_button: user {
+			gpios = <&gpio1 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+};
+
+&gpio1 { status = "okay"; };
+&gpiote { status = "okay"; };
+/delete-node/ &sram0;
+&{/soc} {
+	app_sram: memory@20006000 {
+		compatible = "mmio-sram";
+		reg = <0x20006000 0x3a000>;
+	};
+};
+
+zephyr_udc0: &usbd {
+	status = "okay";
+	usb_console: cdc_acm_uart0 { compatible = "zephyr,cdc-acm-uart"; };
+};
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		code_partition: partition@26000 {
+			label = "application";
+			reg = <0x26000 0xc1000>;
+		};
+		storage_partition: partition@e7000 {
+			label = "storage";
+			reg = <0xe7000 0x4000>;
+		};
+	};
+};

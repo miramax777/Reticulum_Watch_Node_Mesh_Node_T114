@@ -1,0 +1,37 @@
+mainmenu "T114 pairing probe"
+
+source "Kconfig.zephyr"
+
+config APP_PASSKEY_INPUT
+	bool
+	depends on BT_SMP
+
+config APP_SC_PIN
+	bool "Secure Connections passkey input over USB"
+	depends on BT_SMP && BT_SMP_SC_ONLY
+	select APP_PASSKEY_INPUT
+	help
+	  KeyboardOnly input with authenticated LE Secure Connections (L4).
+
+config APP_LEGACY_PIN
+	bool "Diagnostic legacy passkey input over USB"
+	depends on BT_SMP && !BT_SMP_SC_PAIR_ONLY && !BT_SMP_SC_ONLY
+	select APP_PASSKEY_INPUT
+	help
+	  Isolated compatibility test, not a production security configuration.
+	  The smp-legacy-pin.patch disables SC negotiation only for this build.
+	  The peer displays a six-digit passkey; USB acts as the local keyboard.
+
+config APP_SC_PIN_STATIC
+	bool "SC passkey with a static identity address on air"
+	depends on APP_SC_PIN && BT_PRIVACY
+	help
+	  Use the identity address for advertising/connection, while keeping
+	  the same SC authentication and key distribution as the RPA variant.
+
+config APP_SC_ENCKEY_COMPAT
+	bool "Echo the ignored SC EncKey bit in the pairing response"
+	depends on APP_SC_PIN_STATIC && BT_SMP_SC_ONLY
+	help
+	  Compatibility probe. Only echoes an EncKey bit requested by the peer.
+	  Internal SC key distribution and all authentication checks stay unchanged.

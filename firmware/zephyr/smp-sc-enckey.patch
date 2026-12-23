@@ -1,0 +1,21 @@
+diff --git a/subsys/bluetooth/host/smp.c b/subsys/bluetooth/host/smp.c
+--- a/subsys/bluetooth/host/smp.c
++++ b/subsys/bluetooth/host/smp.c
+@@ -3060,6 +3060,17 @@
+ 	smp->local_dist = rsp->resp_key_dist;
+ 	smp->remote_dist = rsp->init_key_dist;
+ 
++	/* Core Vol 3 Part H 3.6.1: EncKey is ignored on LE SC.
++	 * Keep the internal distribution masks above free of this bit.
++	 * The response image is also the saved transcript, not only a TX copy.
++	 */
++	if (IS_ENABLED(CONFIG_APP_SC_ENCKEY_COMPAT) &&
++	    atomic_test_bit(smp->flags, SMP_FLAG_SC) &&
++	    atomic_test_bit(smp->flags, SMP_FLAG_BOND)) {
++		rsp->init_key_dist |= req->init_key_dist & BT_SMP_DIST_ENC_KEY;
++		rsp->resp_key_dist |= req->resp_key_dist & BT_SMP_DIST_ENC_KEY;
++	}
++
+ 	atomic_set_bit(smp->flags, SMP_FLAG_PAIRING);
+ 
+ 	smp->method = get_pair_method(smp, req->io_capability);

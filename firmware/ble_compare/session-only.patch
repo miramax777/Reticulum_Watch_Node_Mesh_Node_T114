@@ -1,0 +1,101 @@
+--- src/BLESecurity.cpp
++++ src/BLESecurity.cpp
+@@ -36,7 +36,7 @@
+ // default is Just Work
+ static const ble_gap_sec_params_t _sec_param_default =
+ {
+-  .bond         = 1,
++  .bond         = 0,
+   .mitm         = 0,
+   .lesc         = LESC_SUPPORTED,
+   .keypress     = 0,
+@@ -44,8 +44,8 @@
+   .oob          = 0,
+   .min_key_size = 7,
+   .max_key_size = 16,
+-  .kdist_own    = { .enc = 1, .id = 1},
+-  .kdist_peer   = { .enc = 1, .id = 1}
++  .kdist_own    = {},
++  .kdist_peer   = {}
+ };
+ 
+ //------------- IMPLEMENTATION -------------//
+@@ -279,7 +279,8 @@
+        * - We replies with our security parameters
+        */
+       ble_gap_sec_params_t const* peer = &evt->evt.gap_evt.params.sec_params_request.peer_params;
+-      (void) peer;
++      Serial.printf("SEC_PARAMS local_bond=%u peer_bond=%u peer_lesc=%u peer_mitm=%u peer_io=%u\n",
++                    _sec_param.bond, peer->bond, peer->lesc, peer->mitm, peer->io_caps);
+       LOG_LV2("PAIR", "Peer Params: bond = %d, mitm = %d, lesc = %d, io_caps = %d",
+                                     peer->bond, peer->mitm, peer->lesc, peer->io_caps);
+ 
+@@ -305,8 +306,10 @@
+       keyset.keys_peer.p_pk = (ble_gap_lesc_p256_pk_t*) (_peer_pubkey+1);
+       #endif
+ 
+-      VERIFY_STATUS(sd_ble_gap_sec_params_reply(conn_hdl, BLE_GAP_SEC_STATUS_SUCCESS,
+-                                                conn->getRole() == BLE_GAP_ROLE_PERIPH ? &_sec_param : NULL, &keyset), );
++      uint32_t rc = sd_ble_gap_sec_params_reply(conn_hdl, BLE_GAP_SEC_STATUS_SUCCESS,
++                                              conn->getRole() == BLE_GAP_ROLE_PERIPH ? &_sec_param : NULL, &keyset);
++      Serial.printf("SEC_PARAMS_REPLY rc=0x%lx\n", (unsigned long) rc);
++      VERIFY_STATUS(rc, );
+     }
+     break;
+ 
+@@ -395,19 +398,7 @@
+         Serial.printf(" error_src=%u", status->error_src);
+       Serial.println();
+ 
+-      // Pairing succeeded --> save encryption keys ( Bonding )
+-      if (BLE_GAP_SEC_STATUS_SUCCESS == status->auth_status)
+-      {
+-        if (!status->kdist_peer.id)
+-        {
+-          // Peer does not provide IRK, it is possible that device uses Public/Static address which
+-          // IRK is not needed. We will use the connect address instead
+-          _bond_keys.peer_id.id_addr_info = conn->getPeerAddr();
+-        }
+-
+-        conn->saveBondKey(&_bond_keys);
+-      }
+-
++      // Session pairing is never saved to the bond store.
+       // Invoke callback
+       if (_complete_cb) ada_callback(NULL, 0, _complete_cb, conn_hdl, status->auth_status);
+     }
+@@ -426,15 +417,8 @@
+               sec_info->peer_addr.addr[0], sec_info->peer_addr.addr[1], sec_info->peer_addr.addr[2],
+               sec_info->peer_addr.addr[3], sec_info->peer_addr.addr[4], sec_info->peer_addr.addr[5]);
+ 
+-      bond_keys_t bkeys;
+-
+-      if ( conn->loadBondKey(&bkeys) )
+-      {
+-        VERIFY_STATUS(sd_ble_gap_sec_info_reply(conn_hdl, &bkeys.own_enc.enc_info, &bkeys.peer_id.id_info, NULL), );
+-      } else
+-      {
+-        VERIFY_STATUS(sd_ble_gap_sec_info_reply(conn_hdl, NULL, NULL, NULL), );
+-      }
++      Serial.println("SEC_INFO: peer requested a saved key (session-only)");
++      VERIFY_STATUS(sd_ble_gap_sec_info_reply(conn_hdl, NULL, NULL, NULL), );
+     }
+     break;
+ 
+--- src/BLEConnection.cpp
++++ src/BLEConnection.cpp
+@@ -246,12 +246,12 @@
+ 
+ bool BLEConnection::saveCccd(void)
+ {
+-  return bond_save_cccd(_role, _conn_hdl, &_bond_id_addr);
++  return false; // No persistent subscription state in the session-only fixture.
+ }
+ 
+ bool BLEConnection::loadCccd(void)
+ {
+-  return bond_load_cccd(_role, _conn_hdl, &_bond_id_addr);
++  return false; // Initialize fresh GATT attributes for each session.
+ }
+ 
+ bool BLEConnection::saveBondKey(bond_keys_t const* ltkey)

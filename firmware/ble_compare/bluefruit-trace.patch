@@ -1,0 +1,68 @@
+--- src/BLESecurity.cpp
++++ src/BLESecurity.cpp
+@@ -72,7 +72,8 @@
+   if (match_request)
+   {
+     // Match request require to report the match (numberic comparison)
+-    sd_ble_gap_auth_key_reply(conn_hdl, matched ? BLE_GAP_AUTH_KEY_TYPE_PASSKEY : BLE_GAP_AUTH_KEY_TYPE_NONE, NULL);
++    uint32_t result = sd_ble_gap_auth_key_reply(conn_hdl, matched ? BLE_GAP_AUTH_KEY_TYPE_PASSKEY : BLE_GAP_AUTH_KEY_TYPE_NONE, NULL);
++    Serial.printf("AUTH_KEY_REPLY rc=0x%lx\n", (unsigned long) result);
+   }
+ }
+ 
+@@ -335,6 +336,7 @@
+ #ifdef NRF_CRYPTOCELL
+     case BLE_GAP_EVT_LESC_DHKEY_REQUEST:
+     {
++      Serial.println("DHKEY request");
+       ble_gap_evt_lesc_dhkey_request_t* dhkey_req = &evt->evt.gap_evt.params.lesc_dhkey_request;
+ 
+       if ( dhkey_req->oobd_req )
+@@ -352,23 +354,30 @@
+ 
+       // Create nRFCrypto pubkey from raw format
+       nRFCrypto_ECC_PublicKey peerPublickKey;
+-      peerPublickKey.begin(CRYS_ECPKI_DomainID_secp256r1);
+-      peerPublickKey.fromRaw(_peer_pubkey, 1+BLE_GAP_LESC_P256_PK_LEN);
++      bool imported = peerPublickKey.begin(CRYS_ECPKI_DomainID_secp256r1) &&
++                      peerPublickKey.fromRaw(_peer_pubkey, 1+BLE_GAP_LESC_P256_PK_LEN);
+ 
+       // Create shared secret derivation primitive using ECC Diffie-Hellman
+       ble_gap_lesc_dhkey_t dhkey;
+-      nRFCrypto_ECC::SVDP_DH(_private_key, peerPublickKey, dhkey.key, sizeof(dhkey.key));
++      uint32_t size = imported ? nRFCrypto_ECC::SVDP_DH(_private_key, peerPublickKey, dhkey.key, sizeof(dhkey.key)) : 0;
+ 
+       peerPublickKey.end();
+ 
+       // Swap Endian before sending to air
+-      swap_endian(dhkey.key, 32);
++      if (size == sizeof(dhkey.key)) swap_endian(dhkey.key, sizeof(dhkey.key));
+ 
+       // Swap back the peer pubkey since SoftDevice still need this until Authentication is complete
+       swap_endian(_peer_pubkey+1   , 32);
+       swap_endian(_peer_pubkey+1+32, 32);
+ 
+-      sd_ble_gap_lesc_dhkey_reply(conn_hdl, &dhkey);
++      if (size != sizeof(dhkey.key))
++      {
++        Serial.println(imported ? "DHKEY derivation failed" : "DHKEY peer public key import failed");
++        sd_ble_gap_disconnect(conn_hdl, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
++        break;
++      }
++      uint32_t result = sd_ble_gap_lesc_dhkey_reply(conn_hdl, &dhkey);
++      Serial.printf("DHKEY_REPLY rc=0x%lx\n", (unsigned long) result);
+     }
+     break;
+ #endif
+@@ -380,6 +389,11 @@
+ 
+       LOG_LV2("PAIR", "Auth Status = 0x%02X, Bonded = %d, LESC = %d, Our Kdist = 0x%02X, Peer Kdist = 0x%02X ",
+               status->auth_status, status->bonded, status->lesc, *((uint8_t*) &status->kdist_own), *((uint8_t*) &status->kdist_peer));
++
++      Serial.printf("AUTH_STATUS=0x%02x bonded=%u lesc=%u", status->auth_status, status->bonded, status->lesc);
++      if (status->auth_status != BLE_GAP_SEC_STATUS_SUCCESS)
++        Serial.printf(" error_src=%u", status->error_src);
++      Serial.println();
+ 
+       // Pairing succeeded --> save encryption keys ( Bonding )
+       if (BLE_GAP_SEC_STATUS_SUCCESS == status->auth_status)

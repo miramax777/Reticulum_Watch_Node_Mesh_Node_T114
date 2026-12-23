@@ -1,0 +1,6 @@
+board:
+  name: t114_probe
+  full_name: Heltec Mesh Node T114 (HT-n5262 diagnostic)
+  vendor: heltec
+  socs:
+    - name: nrf52840

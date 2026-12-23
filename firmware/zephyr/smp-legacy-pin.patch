@@ -1,0 +1,15 @@
+diff --git a/subsys/bluetooth/host/smp.c b/subsys/bluetooth/host/smp.c
+--- a/subsys/bluetooth/host/smp.c
++++ b/subsys/bluetooth/host/smp.c
+@@ -309,6 +309,11 @@
+ 
+ static bool le_sc_supported(void)
+ {
++	/* Explicit compatibility probe only. Normal builds retain SC and L4. */
++	if (IS_ENABLED(CONFIG_APP_LEGACY_PIN)) {
++		return false;
++	}
++
+ 	if (IS_ENABLED(CONFIG_BT_SMP_OOB_LEGACY_PAIR_ONLY)) {
+ 		return false;
+ 	}

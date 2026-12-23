@@ -1,0 +1,65 @@
+# microReticulum 5dd9af9 (fetch-deps.sh), Reticulim 13 Dec 2026: a received resource is proved
+# after its concluded callback, which can withhold the proof (blocked senders), and the
+# resource tells its link. Applied by fetch-deps.sh to the fresh copy on every run.
+diff -u -r a/src/microReticulum/Resource.cpp b/src/microReticulum/Resource.cpp
+--- a/src/microReticulum/Resource.cpp	2026-12-13 21:22:33.976000768 +0100
++++ b/src/microReticulum/Resource.cpp	2026-12-13 21:23:52.004000806 +0100
+@@ -716,7 +716,7 @@
+ 			// (Python Resource.py:696-710 extracts metadata + writes to disk.)
+ 			_object->_data   = data;
+ 			_object->_status = Type::Resource::COMPLETE;
+-			prove();
++			// Reticulim: proved after the concluded callback below, which may withhold it.
+ 		}
+ 	}
+ 	catch (const std::exception& e) {
+@@ -737,6 +737,8 @@
+ 			}
+ 		}
+ 	}
++	// Reticulim: the proof Python sends at once on assembly (Resource.py) goes out here.
++	if (_object->_status == Type::Resource::COMPLETE && !_object->_withhold_proof) prove();
+ 	else {
+ 		DEBUGF("Resource segment %u of %u received, waiting for next segment to be announced",
+ 		       _object->_segment_index, _object->_total_segments);
+@@ -1727,3 +1729,13 @@
+ 
+ 	return adv;
+ }
++
++// Reticulim (patches/microReticulum-withhold-proof.patch)
++void Resource::withhold_proof() const {
++	if (_object) _object->_withhold_proof = true;
++}
++
++const Link& Resource::get_link() const {
++	assert(_object);
++	return _object->_link;
++}
+diff -u -r a/src/microReticulum/Resource.h b/src/microReticulum/Resource.h
+--- a/src/microReticulum/Resource.h	2026-12-13 21:22:33.984000768 +0100
++++ b/src/microReticulum/Resource.h	2026-12-13 21:23:44.081000802 +0100
+@@ -109,6 +109,11 @@
+ 		void __watchdog_job();
+ 		void assemble();
+ 		void prove();
++		// Reticulim: called from the concluded callback of a received resource, the proof
++		// is not sent (assemble() proves after that callback).
++		void withhold_proof() const;
++		// Reticulim: the link the resource came over.
++		const Link& get_link() const;
+ 		void prepare_next_segment();
+ 		void validate_proof(const Bytes& proof_data);
+ 		void receive_part(const Packet& packet);
+diff -u -r a/src/microReticulum/ResourceData.h b/src/microReticulum/ResourceData.h
+--- a/src/microReticulum/ResourceData.h	2026-12-13 21:22:33.989000768 +0100
++++ b/src/microReticulum/ResourceData.h	2026-12-13 21:22:34.106000768 +0100
+@@ -142,6 +142,8 @@
+ 		bool _waiting_for_hmu = false;
+ 		bool _receiving_part = false;
+ 		bool _hmu_retry_ok = false;
++		// Reticulim: the concluded callback may withhold the proof (blocked sender).
++		bool _withhold_proof = false;
+ 		uint32_t _watchdog_job_id = 0;
+ 
+ 		// Packets

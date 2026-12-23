@@ -1,0 +1,59 @@
+--- src/BLESecurity.cpp
++++ src/BLESecurity.cpp
+@@ -73,7 +73,7 @@
+   {
+     // Match request require to report the match (numberic comparison)
+     uint32_t result = sd_ble_gap_auth_key_reply(conn_hdl, matched ? BLE_GAP_AUTH_KEY_TYPE_PASSKEY : BLE_GAP_AUTH_KEY_TYPE_NONE, NULL);
+-    Serial.printf("AUTH_KEY_REPLY rc=0x%lx\n", (unsigned long) result);
++    Serial.printf("[%lu ms] AUTH_KEY_REPLY rc=0x%lx\n", (unsigned long)millis(), (unsigned long) result);
+   }
+ }
+ 
+@@ -344,18 +344,17 @@
+         // Out of Band not supported yet
+       }
+ 
+-      // Raw public key from peer device is uncompressed
+-      // _peer_pubkey + 1 == dhkey_req->p_pk_peer->pk
+-      _peer_pubkey[0] = CRYS_EC_PointUncompressed;
+-
+-      // Swap Endian data from air
+-      swap_endian(_peer_pubkey+1   , 32);
+-      swap_endian(_peer_pubkey+1+32, 32);
+-
+-      // Create nRFCrypto pubkey from raw format
++      // SoftDevice keeps the peer key in BLE byte order for the entire procedure.
++      // CryptoCell imports an uncompressed SEC1 point with big-endian X and Y.
++      uint8_t point[1 + BLE_GAP_LESC_P256_PK_LEN];
++      point[0] = CRYS_EC_PointUncompressed;
++      memcpy(point + 1, dhkey_req->p_pk_peer->pk, sizeof(point) - 1);
++      swap_endian(point + 1,      32);
++      swap_endian(point + 1 + 32, 32);
++
+       nRFCrypto_ECC_PublicKey peerPublickKey;
+       bool imported = peerPublickKey.begin(CRYS_ECPKI_DomainID_secp256r1) &&
+-                      peerPublickKey.fromRaw(_peer_pubkey, 1+BLE_GAP_LESC_P256_PK_LEN);
++                      peerPublickKey.fromRaw(point, sizeof(point));
+ 
+       // Create shared secret derivation primitive using ECC Diffie-Hellman
+       ble_gap_lesc_dhkey_t dhkey;
+@@ -366,10 +365,6 @@
+       // Swap Endian before sending to air
+       if (size == sizeof(dhkey.key)) swap_endian(dhkey.key, sizeof(dhkey.key));
+ 
+-      // Swap back the peer pubkey since SoftDevice still need this until Authentication is complete
+-      swap_endian(_peer_pubkey+1   , 32);
+-      swap_endian(_peer_pubkey+1+32, 32);
+-
+       if (size != sizeof(dhkey.key))
+       {
+         Serial.println(imported ? "DHKEY derivation failed" : "DHKEY peer public key import failed");
+@@ -377,7 +372,7 @@
+         break;
+       }
+       uint32_t result = sd_ble_gap_lesc_dhkey_reply(conn_hdl, &dhkey);
+-      Serial.printf("DHKEY_REPLY rc=0x%lx\n", (unsigned long) result);
++      Serial.printf("[%lu ms] DHKEY_REPLY rc=0x%lx\n", (unsigned long)millis(), (unsigned long) result);
+     }
+     break;
+ #endif

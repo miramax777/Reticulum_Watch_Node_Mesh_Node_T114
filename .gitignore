@@ -1,0 +1,8 @@
+.DS_Store
+.idea/
+node_modules/
+dist/
+.build/
+__pycache__/
+*.uf2
+.venv-rnode/
