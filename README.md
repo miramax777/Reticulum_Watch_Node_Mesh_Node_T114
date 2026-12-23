@@ -224,7 +224,7 @@ The client's own table of the same split, with more detail, is in
 
 ### 5.2 Getting the two together
 
-1. Build and flash this firmware ([section 14](#14-building-and-flashing)) and check it on the USB console ([section 14.5](#145-first-boot-checklist)).
+1. Install this firmware: from the [browser installer](https://miramax777.github.io/Reticulum_Watch_Node_Mesh_Node_T114/) (no build needed), or build and flash it yourself ([section 14](#14-building-and-flashing)). Check it on the USB console ([section 14.5](#145-first-boot-checklist)).
 2. Install the watch client as described in its README.
 3. **Reboot the watch**, then pair: on the watch *Settings → Device pairing → Search → RNode Reticulim*; on the node press USER, compare the codes, hold USER for 2 s ([section 8](#8-bluetooth-link-and-pairing)).
 4. The watch sends `TIME`, enables events and syncs; from then on reconnects need no code.
@@ -510,6 +510,39 @@ From the node's point of view all three modes look the same: a central that conn
 
 ## 14. Building and flashing
 
+### 14.0 Install without building: the browser installer
+
+**[miramax777.github.io/Reticulum_Watch_Node_Mesh_Node_T114](https://miramax777.github.io/Reticulum_Watch_Node_Mesh_Node_T114/)**
+always carries the latest build of `main`, made by GitHub Actions from this repository. The page leads through the
+install step by step and does not offer the firmware before you answer what is on the node now:
+
+| What is on the node | What the page does |
+| --- | --- |
+| Reticulim firmware (an update) | Installs the firmware directly. Identity, the bond with the watch, inbox, contacts and settings stay. |
+| Anything else (Meshtastic, MeshCore, RNode, the factory firmware of a new board, unknown) | First runs the **storage eraser**, then installs the firmware. |
+
+Two ways to put a file on the node, offered side by side:
+
+- **Write to the node** (Chrome or Edge on a computer): you choose the `HT-n5262` drive; the page checks its
+  `INFO_UF2.TXT` (board `HT-n5262`, SoftDevice S140 6.1.1), checks the file's SHA-256 and writes it (File System Access API).
+- **Download and copy** (any browser): download the `.uf2` and drag it onto the `HT-n5262` drive.
+
+A third way, one click over USB serial without the drive (the 1200-baud touch into the bootloader's serial DFU), is
+planned after it has been tested on the board. After the install the page can open the node's USB console (Web Serial,
+115200 baud) to check `INFO`, `RNS` and `CONFIG`.
+
+**The storage eraser** (`firmware/eraser/eraser.ino`, `reticulim-t114-eraser.uf2`) is a small application that erases
+every flash page between the application area and the bootloader — the Reticulim ring log, identity and queue
+(0xDE000–0xED000) and the InternalFS of the Adafruit core (0xED000–0xF4000, where other firmwares and Bluefruit keep
+their settings and bonds). The bootloader address is read from UICR; the MBR, SoftDevice, bootloader, its settings and
+UICR are never touched. It also clears `GPREGRET2` (a value left there by another firmware could start Reticulim's
+first boot in safe mode), shows its progress on the TFT and the LED, and then restarts into the UF2 bootloader by
+itself, so the drive is ready for the firmware. Without it, data left by another firmware in the queue banks makes
+Reticulim answer `ERR STORAGE`.
+
+Releases: a tag `v*` also creates a GitHub release with the firmware, the eraser, the HEX, `SHA256SUMS` and a licence
+notice. The workflow is `.github/workflows/firmware.yml`; the site is assembled by `firmware/host/make-site.sh` from `web/`.
+
 ### 14.1 What you need
 
 | Requirement | Version used by the project | Notes |
@@ -542,31 +575,28 @@ The stock rweather *Crypto 0.4.0* has no nRF52 entropy source; `fetch-deps.sh` m
 ### 14.2 macOS (verified — the maintainer's platform)
 
 ```sh
-# Prerequisites: Xcode command line tools, git, python3, Arduino CLI 1.3.1 on PATH
-cd firmware
-export ARDUINO_DIRECTORIES_USER="$PWD/.build/sketchbook"
-export ARDUINO_DIRECTORIES_DATA="$PWD/.build/arduino-data"
-export ARDUINO_DIRECTORIES_DOWNLOADS="$PWD/.build/downloads"
-export ARDUINO_BUILD_CACHE_PATH="$PWD/.build/arduino-cache"
+# Prerequisites: Xcode command line tools (git, clang), python3, curl. From the repository root:
 
-# 1. Heltec BSP at the pinned commit + its toolchain downloader
-sdk="$ARDUINO_DIRECTORIES_USER/hardware/heltec/nrf52"
-mkdir -p "$ARDUINO_DIRECTORIES_USER/hardware/heltec"
-git clone https://github.com/HelTecAutomation/Heltec_nRF52.git "$sdk"
-git -C "$sdk" checkout --detach b69d5fb6cc497555047467a36e7a256aa1b6bd56
-(cd "$sdk/tools" && python3 get.py)        # GCC 9-2019q4 + CMSIS
-arduino-cli core update-index
+# 1. Build environment from scratch: arduino-cli 1.3.1, Heltec BSP at the pinned commit,
+#    Arm GCC 9-2019q4 and CMSIS 5.7.0 (from the BSP's own package index, checksums verified)
+sh firmware/host/bootstrap-build.sh
 
 # 2. Pinned libraries (clones, patches, copies Opus/Codec2 sources)
-sh fetch-deps.sh
+sh firmware/fetch-deps.sh
 
 # 3. Host tests (optional but recommended)
-sh test-host.sh
+sh firmware/test-host.sh
 
-# 4. Build the firmware (also builds the codec library, checks the UF2)
-./build-t114.sh
-# result: .build/t114/t114.ino.uf2  (+ .hex, .elf)
+# 4. Build the firmware (also builds the codec library, checks the UF2), and the storage eraser
+bash firmware/build-t114.sh
+bash firmware/build-t114.sh --eraser
+# results: firmware/.build/t114/t114.ino.uf2 (+ .hex, .elf), firmware/.build/eraser/eraser.ino.uf2
 ```
+
+`bootstrap-build.sh` creates `firmware/.build` in the layout the other scripts expect and does nothing on a second run.
+It is what the GitHub Actions runner uses; on macOS it is written for the same layout as the maintainer's hand-made
+`.build` but has not been run there yet (the maintainer's Mac environment predates it; a `.build` moved from another
+folder is fixed with `firmware/host/relocate-build.sh`).
 
 `build-t114.sh` ends with `host/verify_uf2.py` (UF2 family `0xADA52840`, vectors, block addresses, application below the ring log). If you set `ARDUINO_*` in a new shell, repeat the exports.
 
@@ -582,13 +612,12 @@ Keep only the node under test on USB; the UF2 bootloader exposes its own serial 
 
 | Architecture | Status |
 | --- | --- |
-| Linux **aarch64** | **Verified** — the project's CI-like sandbox builds the full firmware with `host/sandbox-arm-setup.sh` (Arduino CLI 1.3.1 for Linux ARM64 + Arm GCC 9-2019-q4 aarch64) |
-| Linux **x86_64** | **Expected to work, not verified.** Use Arduino CLI 1.3.1 for Linux 64-bit and the x86_64 build of the same Arm GCC release. |
+| Linux **aarch64** | **Verified** — `bootstrap-build.sh` from an empty folder, then `fetch-deps.sh`, all 44 host tests and both builds without warnings (23 Dec 2026) |
+| Linux **x86_64** | The GitHub Actions runner (Ubuntu 24.04); same script with the x86_64 Arduino CLI and Arm GCC. Verified once the first workflow run is green. |
 
 ```sh
-sudo apt install git python3 python3-pip curl tar bzip2 patch build-essential   # Debian/Ubuntu
-# Arduino CLI 1.3.1 → /usr/local/bin ; then the same steps as on macOS (section 14.2)
-# the BSP's tools/get.py downloads the matching Arm GCC for your architecture
+sudo apt install git python3 curl tar bzip2 patch build-essential   # Debian/Ubuntu
+# then the same four steps as on macOS (section 14.2)
 ```
 
 Differences from macOS:
@@ -596,13 +625,13 @@ Differences from macOS:
 - `build-t114.sh` overrides `tools.uf2conv.cmd.macosx` only. On Linux the BSP's default `tools.uf2conv.cmd` (`tools/uf2conv/uf2conv.py`, run directly) is used — this is the path the aarch64 sandbox build takes.
 - The bootloader drive mounts as `/media/$USER/HT-n5262` (or similar); copy the UF2 there. Add yourself to the `dialout` group for `/dev/ttyACM*` serial access.
 - `t114-console.sh` is macOS-specific (`/Volumes`, `/dev/cu.usbmodem*`); on Linux use `python3 -m serial.tools.miniterm /dev/ttyACM0 115200` (or `screen`, `picocom`).
-- `host/sandbox-arm-setup.sh` is a complete worked example of a non-macOS toolchain setup (it symlinks the BSP and the CMSIS folder from `.build/`).
+- `host/sandbox-arm-setup.sh` is the older agent-sandbox setup that borrows the BSP from an existing Mac `.build`; `bootstrap-build.sh` replaces it for a clean machine.
 
 ### 14.4 Windows
 
 **Not tested.** The build scripts are POSIX `sh`/`bash` and use symlinks and `patch`, so the supported route is **WSL2 (Ubuntu)** with the Linux instructions above, working inside the WSL file system (not `/mnt/c`).
 
-- Flashing: the bootloader drive appears in Windows Explorer — copy `t114.ino.uf2` to it from Explorer (WSL cannot see the USB mass-storage drive directly).
+- Flashing: the simplest way is the [browser installer](#140-install-without-building-the-browser-installer) in Chrome or Edge. Or copy `t114.ino.uf2` onto the bootloader drive in Windows Explorer (WSL cannot see the USB mass-storage drive directly).
 - Console: use any serial terminal on the node's `COMx` port at 115200 (PuTTY, Tera Term, `py -m serial.tools.miniterm COMx 115200`).
 - Native Windows (MSYS2/Git-Bash) builds were not attempted; `t114-console.sh` will not work there. The BSP itself knows Windows (its `get.py` downloads a Windows toolchain and `platform.txt` points at `uf2conv.exe`), but this project's scripts have only been run on macOS and Linux.
 
@@ -652,9 +681,12 @@ docs/PROTOCOL.md          watch ↔ node wire protocol (shared with the watch re
 docs/test-plans/          per-version hardware test plans
 docs/img/                 diagrams (SVG), node TFT mock-ups (PNG, GIF)
 docs/tools/               make_diagrams.py, make_tft_images.py, svgkit.py (regenerate docs/img)
+web/                      the browser installer page (index.html, flasher.js, style.css)
+.github/workflows/        firmware.yml: build, host tests, Pages deploy, releases
 firmware/                 node firmware, build scripts, host tests, project journal
   t114/                   the firmware sources
-  host/                   host tests and tools
+  eraser/                 the storage eraser for nodes coming from other firmware
+  host/                   host tests and tools (bootstrap-build.sh, make-site.sh, ...)
   codecs/, patches/       Codec2 glue and the microReticulum patch
   zephyr/, ble_compare/   pairing experiments (diagnostic, not part of the product)
 ```

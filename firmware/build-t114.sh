@@ -17,6 +17,8 @@ case "${1:-}" in
     --ble-compare-session) sketch=ble_compare; output=ble_compare_session; shift ;;
     --ble-compare-input) sketch=ble_compare; output=ble_compare_input; shift ;;
     --ble-just-works) sketch=ble_compare; output=ble_just_works; shift ;;
+    # Storage eraser for nodes coming from other firmware (eraser/eraser.ino): plain build.
+    --eraser) sketch=eraser; output=eraser; shift ;;
 esac
 # ARDUINO_CONFIG and BUILD_OUT let another machine (the agent's Linux sandbox) build with
 # its own toolchain without touching the Mac's .build outputs.

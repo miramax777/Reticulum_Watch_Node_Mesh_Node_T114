@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Reticulim on a Heltec T114</title>
+  <meta name="description" content="Install the Reticulim node firmware on a Heltec Mesh Node T114 from your browser.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="intro">
+    <h1>Install Reticulim on a Heltec&nbsp;Mesh&nbsp;Node&nbsp;T114</h1>
+    <p class="lede">The firmware turns the T114 into a Reticulum / LXMF node for the
+      <a href="https://github.com/miramax777/Reticulum_Watch_ZephOS">Reticulim Watch</a> client on the Amazfit Bip 6.
+      This page walks you through the install. It takes a few minutes and a USB cable.</p>
+    <p class="build" id="build">Reading build information…</p>
+  </header>
+
+  <main class="steps" id="steps">
+
+    <section class="step" id="step-need" data-step="need">
+      <h2><span class="num" aria-hidden="true">1</span>What you need</h2>
+      <div class="body">
+        <ul>
+          <li>A <strong>Heltec Mesh Node T114</strong> (V2). The firmware is made for this board only.</li>
+          <li>A USB cable that carries data, not only power.</li>
+          <li>For <em>Write to the node</em>: Chrome or Edge on a computer. Any browser works for <em>Download and copy</em>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="step" id="step-ask" data-step="ask">
+      <h2><span class="num" aria-hidden="true">2</span>What is on the node now?</h2>
+      <div class="body">
+        <p>Answer this first: the next steps depend on it.</p>
+        <fieldset class="choice" id="answer">
+          <legend class="sr-only">What is on the node now?</legend>
+          <label class="option">
+            <input type="radio" name="answer" value="update">
+            <span class="option-title">Reticulim firmware: I am updating it</span>
+            <span class="option-text">The update keeps the node's identity, its pairing with the watch, messages and settings.</span>
+          </label>
+          <label class="option">
+            <input type="radio" name="answer" value="other">
+            <span class="option-title">Anything else, or I am not sure</span>
+            <span class="option-text">Meshtastic, MeshCore, RNode, the factory firmware of a new node, unknown.
+              The node's storage is erased first, then the firmware goes on.</span>
+          </label>
+        </fieldset>
+        <p class="note">New T114 boards usually come with Meshtastic installed: choose <em>Anything else</em>.
+          Choose it as well to start a Reticulim node from scratch. It then gets a new address and has to be paired with the watch again.</p>
+      </div>
+    </section>
+
+    <section class="step" id="step-drive" data-step="drive">
+      <h2><span class="num" aria-hidden="true">3</span>Open the node's install drive</h2>
+      <div class="body">
+        <ol>
+          <li>Connect the node to the computer by USB.</li>
+          <li>Press the <strong>RST</strong> button twice, quickly.</li>
+          <li>A drive named <code>HT-n5262</code> appears on the computer. That is the node's bootloader, ready to take a file.</li>
+        </ol>
+        <details>
+          <summary>No drive appears</summary>
+          <p>Press RST twice faster, about two presses in half a second. Try another cable: many cables only charge. Try another USB port.
+            On Windows the drive may take a few seconds to show up in Explorer.</p>
+        </details>
+        <label class="confirm"><input type="checkbox" id="confirm-drive"> I see the <code>HT-n5262</code> drive</label>
+      </div>
+    </section>
+
+    <section class="step" id="step-erase" data-step="erase">
+      <h2><span class="num" aria-hidden="true">4</span>Erase the node's storage</h2>
+      <div class="body">
+        <p class="skipped-text">Not needed for an update: the node keeps its data.</p>
+        <div class="active-text">
+          <p class="warning">This deletes everything the node has stored: the settings of the old firmware,
+            its pairings, and if it ran Reticulim, its identity, contacts and messages. The bootloader is not touched.</p>
+          <div class="ways">
+            <div class="way">
+              <h3>Write to the node</h3>
+              <p>Chrome or Edge. You choose the <code>HT-n5262</code> drive, the page writes the eraser onto it.</p>
+              <button type="button" class="primary" id="write-eraser">Choose the drive and erase</button>
+            </div>
+            <div class="way">
+              <h3>Download and copy</h3>
+              <p>Any browser. Download the eraser, then drag the file onto the <code>HT-n5262</code> drive.</p>
+              <a class="file" id="download-eraser" download>reticulim-t114-eraser.uf2</a>
+            </div>
+          </div>
+          <p class="status" id="status-eraser" role="status" aria-live="polite"></p>
+          <p>Then watch the node: the drive disappears, the green LED blinks fast and the screen shows the progress.
+            After about five seconds it says <em>Done</em> and the <code>HT-n5262</code> drive comes back by itself.</p>
+          <details>
+            <summary>The drive did not come back</summary>
+            <p>If the screen says <em>Done</em>, press RST twice to open the drive again. If it shows an error, press RST twice and run the eraser once more.</p>
+          </details>
+          <label class="confirm"><input type="checkbox" id="confirm-erase"> The node showed <em>Done</em> and the <code>HT-n5262</code> drive is back</label>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" id="step-install" data-step="install">
+      <h2><span class="num" aria-hidden="true">5</span>Install the firmware</h2>
+      <div class="body">
+        <div class="ways">
+          <div class="way">
+            <h3>Write to the node</h3>
+            <p>Chrome or Edge. Choose the <code>HT-n5262</code> drive again.</p>
+            <button type="button" class="primary" id="write-firmware">Choose the drive and install</button>
+          </div>
+          <div class="way">
+            <h3>Download and copy</h3>
+            <p>Any browser. Drag the file onto the <code>HT-n5262</code> drive.</p>
+            <a class="file" id="download-firmware" download>reticulim-t114.uf2</a>
+          </div>
+        </div>
+        <p class="status" id="status-firmware" role="status" aria-live="polite"></p>
+        <p>The drive disappears and the node starts the new firmware. An error at the very end of the copy is normal:
+          the node restarts as soon as it has the whole file.</p>
+        <p class="note">A third way, one click over USB without the drive, comes after testing.</p>
+        <label class="confirm"><input type="checkbox" id="confirm-install"> The drive disappeared and the node restarted</label>
+      </div>
+    </section>
+
+    <section class="step" id="step-check" data-step="check">
+      <h2><span class="num" aria-hidden="true">6</span>Check the node and connect the watch</h2>
+      <div class="body">
+        <h3>Look into the node (optional)</h3>
+        <p>Chrome or Edge can open the node's USB console. Choose the node's serial port in the window that opens.</p>
+        <div class="console-bar">
+          <button type="button" id="serial-connect">Connect to the node</button>
+          <button type="button" id="serial-info" disabled>INFO</button>
+          <button type="button" id="serial-rns" disabled>RNS</button>
+          <button type="button" id="serial-config" disabled>CONFIG</button>
+          <button type="button" id="serial-disconnect" disabled>Disconnect</button>
+        </div>
+        <form class="console-line" id="serial-form">
+          <label for="serial-command" class="sr-only">Command</label>
+          <input id="serial-command" autocomplete="off" spellcheck="false" placeholder="Type a command, then Enter" disabled>
+        </form>
+        <pre class="console" id="console" aria-live="polite"></pre>
+        <p><code>INFO</code> shows the node's address (after <code>DELIVERY</code>). The reply to <code>RNS</code> contains <code>RUNNING</code>
+          when Reticulum works. <code>CONFIG</code> shows the radio settings.</p>
+        <p>The node starts on <strong>868.3&nbsp;MHz</strong> (Europe). Set the band your board and your country allow
+          with <code>SET freq=</code> and the frequency in MHz, or later from the watch's <em>Remote node</em> screen.
+          All commands are in the <a href="https://github.com/miramax777/Reticulum_Watch_Node_Mesh_Node_T114#11-console-command-reference">console reference</a>.</p>
+
+        <h3>Connect the watch</h3>
+        <ol>
+          <li>Install the <a href="https://github.com/miramax777/Reticulum_Watch_ZephOS">Reticulim Watch</a> app on the Amazfit Bip 6.</li>
+          <li class="if-other">On the watch, remove the old pairing: <em>Settings, Device pairing, Forget node</em>.</li>
+          <li>Restart the watch fully. It completes a new pairing only as the first one after a restart.</li>
+          <li>On the watch: <em>Settings, Device pairing, Search</em>, then choose <code>RNode Reticulim</code>.</li>
+          <li>On the node, press <strong>USER</strong>: its screen shows a six-digit code. If the watch shows the same code, tap <em>Done</em> on the watch and hold USER for two seconds.</li>
+        </ol>
+        <p class="finished" id="finished">Installed. The node keeps its data through future updates: choose <em>Reticulim firmware</em> in step 2 next time.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <p id="files">Files of this build:
+      <a href="firmware/reticulim-t114.uf2">firmware</a>,
+      <a href="firmware/reticulim-t114-eraser.uf2">eraser</a>,
+      <a href="firmware/reticulim-t114.hex">firmware as HEX</a>,
+      <a href="firmware/SHA256SUMS">SHA-256 checksums</a>,
+      <a href="firmware/NOTICE.txt">licences</a>.</p>
+    <p>Source: <a href="https://github.com/miramax777/Reticulum_Watch_Node_Mesh_Node_T114">node firmware</a> and
+      <a href="https://github.com/miramax777/Reticulum_Watch_ZephOS">watch client</a> on GitHub. MIT licence.</p>
+  </footer>
+  <script src="flasher.js"></script>
+</body>
+</html>

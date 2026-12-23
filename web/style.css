@@ -1,0 +1,207 @@
+/* Reticulim installer. A field-manual page: cool aluminium paper, navy ink, one signal trace
+   down the left that carries the order of the steps (amber = where you are, teal = done). */
+:root {
+  --paper: #edf0f3;
+  --ink: #1c2330;
+  --muted: #5b6575;
+  --rule: #c9d0d8;
+  --signal: #c98a12;
+  --done: #127a6b;
+  --danger: #b23a26;
+  --field: #ffffff;
+  --head: "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  --text: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--paper); color: var(--ink); }
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: 3.5rem 1.25rem 4rem;
+  font: 1.0625rem/1.6 var(--text);
+}
+
+a { color: inherit; text-decoration-color: var(--signal); text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
+a:hover { text-decoration-color: currentColor; }
+
+code { font: 0.88em var(--code); background: rgba(28, 35, 48, 0.07); padding: 0.05em 0.3em; border-radius: 3px; }
+
+:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+
+h1, h2, h3 { font-family: var(--head); font-weight: 600; letter-spacing: 0.005em; line-height: 1.15; }
+
+h1 { font-size: clamp(2.1rem, 5.6vw, 3.1rem); margin: 0 0 1rem; font-stretch: condensed; }
+
+.lede { font-size: 1.15rem; max-width: 36em; margin: 0 0 1rem; }
+
+.build { font: 0.9rem/1.4 var(--code); color: var(--muted); margin: 0; }
+.build strong { color: var(--ink); font-weight: 600; }
+
+/* The trace: one segment below each step number; a finished step turns its segment teal, so the
+   line shows how far the install has come. */
+.steps { position: relative; margin: 3rem 0 0; padding-left: 3.25rem; --gutter: 3.25rem; --dot: 2.3rem; }
+
+.step { position: relative; padding-bottom: 2.75rem; }
+.step::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--dot) / 2 - var(--gutter) - 1px);
+  top: calc(var(--dot) - 0.2rem);
+  bottom: -0.2rem;
+  width: 3px;
+  background: var(--rule);
+  transition: background-color 0.4s;
+}
+.step:last-child::before { display: none; }
+.step[data-state="done"]::before { background: var(--done); }
+.step[data-state="skipped"]::before { background: repeating-linear-gradient(var(--done) 0 6px, transparent 6px 11px); }
+
+.step h2 { font-size: 1.5rem; margin: 0 0 0.75rem; }
+
+.num {
+  position: absolute;
+  left: calc(0rem - var(--gutter));
+  top: -0.2rem;
+  width: var(--dot);
+  height: var(--dot);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font: 600 1.05rem/1 var(--head);
+  background: var(--paper);
+  border: 2px solid var(--rule);
+  color: var(--muted);
+  transition: background-color 0.25s, border-color 0.25s, color 0.25s;
+}
+
+.step[data-state="open"] .num { border-color: var(--ink); color: var(--ink); }
+.step[data-state="active"] .num { border-color: var(--signal); color: var(--ink); background: #fff6e3; }
+.step[data-state="done"] .num { border-color: var(--done); background: var(--done); color: transparent; }
+.step[data-state="done"] .num::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 1.1rem; }
+
+.step[data-state="locked"] > .body,
+.step[data-state="locked"] h2 { opacity: 0.45; }
+.step[data-state="locked"] > .body { pointer-events: none; user-select: none; }
+.step[data-state="locked"] h2::after { content: " (answer the steps above first)"; font: 400 0.9rem var(--text); color: var(--muted); }
+
+.step[data-state="skipped"] h2 { color: var(--muted); }
+.step[data-state="skipped"] .num { border-style: dashed; }
+.step .skipped-text { display: none; color: var(--muted); margin: 0; }
+.step[data-state="skipped"] .skipped-text { display: block; }
+.step[data-state="skipped"] .active-text { display: none; }
+
+.body > :first-child { margin-top: 0; }
+.body ul, .body ol { padding-left: 1.2rem; }
+.body li { margin: 0.3rem 0; }
+
+h3 { font-size: 1.1rem; margin: 1.5rem 0 0.4rem; }
+.way h3 { margin-top: 0; }
+
+/* The question: two large choices, the only bordered boxes because they are what you click. */
+.choice { border: 0; padding: 0; margin: 1rem 0; display: grid; gap: 0.75rem; }
+.option {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
+  column-gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  background: var(--field);
+  border: 2px solid var(--rule);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.option input { grid-row: span 2; margin: 0.3rem 0 0; width: 1.15rem; height: 1.15rem; accent-color: var(--signal); }
+.option-title { font: 600 1.1rem/1.3 var(--head); }
+.option-text { color: var(--muted); font-size: 0.98rem; }
+.option:has(input:checked) { border-color: var(--signal); box-shadow: inset 4px 0 0 var(--signal); }
+
+.note { color: var(--muted); font-size: 0.97rem; }
+
+.warning { border-left: 4px solid var(--danger); padding: 0.2rem 0 0.2rem 0.9rem; margin-left: -1rem; }
+
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.25rem 0 0.5rem; }
+.way p { margin: 0 0 0.75rem; font-size: 0.98rem; }
+
+button, .file {
+  font: 600 1rem/1.2 var(--head);
+  border-radius: 5px;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  display: inline-block;
+}
+button { border: 2px solid var(--ink); background: transparent; color: var(--ink); }
+button.primary { background: var(--ink); color: #fff; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+.file { border: 2px dashed var(--ink); text-decoration: none; font-family: var(--code); font-weight: 500; font-size: 0.92rem; }
+.file[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+
+.status { min-height: 1.6em; margin: 0.75rem 0; font-size: 0.98rem; }
+.status[data-kind="ok"] { color: var(--done); }
+.status[data-kind="error"] { color: var(--danger); }
+.status[data-kind="busy"] { color: var(--muted); }
+
+details { margin: 0.75rem 0; }
+summary { cursor: pointer; color: var(--muted); }
+details p { margin: 0.5rem 0 0; }
+
+.confirm {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 1.1rem;
+  padding: 0.7rem 0 0;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm input { width: 1.2rem; height: 1.2rem; accent-color: var(--done); }
+
+.console-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+.console-bar button { padding: 0.45rem 0.8rem; font-size: 0.95rem; }
+.console-line input {
+  width: 100%;
+  font: 0.95rem var(--code);
+  padding: 0.5rem 0.65rem;
+  border: 2px solid var(--rule);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--ink);
+}
+.console {
+  font: 0.85rem/1.45 var(--code);
+  background: var(--ink);
+  color: #dfe6ee;
+  padding: 0.75rem 0.9rem;
+  border-radius: 5px;
+  min-height: 3rem;
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.console:empty::before { content: "The console output appears here."; color: #8a96a6; }
+
+.step .if-other { display: none; }
+body[data-answer="other"] .step .if-other { display: list-item; }
+
+.finished { display: none; font-weight: 600; color: var(--done); }
+.step[data-state="done"] .finished { display: block; }
+
+.colophon { margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.92rem; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 40rem) {
+  body { padding-top: 2rem; }
+  .ways { grid-template-columns: 1fr; }
+  .steps { padding-left: 2.75rem; --gutter: 2.75rem; --dot: 1.9rem; }
+  .num { font-size: 0.95rem; }
+  .warning { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

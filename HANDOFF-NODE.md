@@ -72,6 +72,10 @@ All commands from the repository root. The scripts change into `firmware/` thems
 | Mac: rnsd with A7BB for Sideband | `.venv-rnode/bin/python firmware/host/sideband_rnsd.py --port /dev/cu.usbmodem<A7BB>`, then Sideband |
 | Mac: receiving voice from the node | `.venv-rnode/bin/python firmware/host/voice_capture.py --port …` (`--dump`, `--analyse FILE`); files in `firmware/.build/voice/` |
 | Mac: a LoRa peer without Sideband | `.venv-rnode/bin/python firmware/host/lora_peer.py --port <A7BB>` |
+| `.build` from nothing (CI, clean Linux/macOS) | `sh firmware/host/bootstrap-build.sh` — arduino-cli 1.3.1 (sha256 pinned), BSP at `b69d5fb6`, Arm GCC + CMSIS from the BSP's package index with checksums, same layout as the Mac. Verified on Linux aarch64 (sandbox, 23.12): 44 host tests OK, both builds without warnings. **Not on the Mac's real `.build`** (it refuses a `.build/heltec-sdk` it did not make). |
+| Storage eraser | `bash firmware/build-t114.sh --eraser` → `firmware/.build/eraser/eraser.ino.uf2` (`firmware/eraser/eraser.ino`) |
+| Installer site | `sh firmware/host/make-site.sh _site` (after both builds) → `web/` + `_site/firmware/{reticulim-t114.uf2, reticulim-t114-eraser.uf2, .hex, manifest.json, SHA256SUMS, NOTICE.txt}` |
+| GitHub | `.github/workflows/firmware.yml`: on push to `main` — bootstrap, fetch-deps, host tests, both builds, warning check, Pages deploy (https://miramax777.github.io/Reticulum_Watch_Node_Mesh_Node_T114/); tag `v*` — GitHub release. Pages source must be "GitHub Actions" in the repository settings. |
 
 - **Never suggest an `until ls /dev/cu.usbmodem*` loop:** it catches the UF2 bootloader's own port. Only `t114-console.sh`.
 - Optimisation `-Os` (`T114_OPT=-Ofast` restores the old one). The application currently ends at **0xB7C00** (sandbox); on the Mac the image is smaller (0xB2600 vs 0xB6200 for the same code) — not an error. Limit: the application must end below **0xDE000** (the 52 KB ring log follows, 0xDE000–0xEB000, `t114.ld`).
@@ -163,6 +167,8 @@ The heap is capped below the fault record at 0x2003C000 (`--wrap=_sbrk`).
 
 The latest build ends at 0xB7C00 and is on the user's board.
 
+**Browser installer, CI, eraser** (coded 23.12, plan `docs/test-plans/TEST-PLAN-web-installer.md`, not yet run): the user wants all three install ways from the browser, offered side by side, and a mandatory question before the firmware (what is on the node now: Reticulim update → install directly; anything else, including a new board — they usually ship with Meshtastic — → eraser first). Done now: A "Download and copy" and B "Write to the node" (File System Access API, checks `INFO_UF2.TXT` Board-ID `HT-n5262` + `SoftDevice: S140 6.1.1` and the file's SHA-256), a Web Serial console at 115200 in step 6. **C** (one click: 1200-baud touch → `enterSerialDfu()` in `Adafruit_USBD_CDC.cpp`, then the adafruit-nrfutil serial DFU protocol in JS with a genpkg zip) **only after a board test**: it is not known whether the bootloader's serial DFU writes single-bank or could touch 0xDE000+ (ring, queue). Why an eraser app and not a data-only UF2: the Adafruit bootloader writes UF2 blocks only inside `USER_FLASH_START..USER_FLASH_END`, which excludes InternalFS (`ghostfat.c` `in_app_space`); it takes blocks whatever the file name (so Chrome's `.crswap` temp file still flashes). Why the eraser is needed: `Store::open` fails on non-blank queue pages without a valid snapshot → `ERR STORAGE`; foreign `GPREGRET2` values can start one safe-mode boot.
+
 **Open questions:**
 - On 22.12 the user reported: after Sideband was restarted the node saw neither its announce nor "Query Network For Keys". Suspicion: `rnsd` was not running, or Sideband started its own instance without A7BB. The requested checks (`ps`, `rnstatus`, `RADIO` rx, `ANNOUNCE`) were never answered.
 - The proposal to replace the beacon's 10-second proof wait with a short receive window was left unanswered.
@@ -181,6 +187,7 @@ The latest build ends at 0xB7C00 and is on the user's board.
    
    Design the protocol together with the watch chat, by the rule in `docs/PROTOCOL.md`.
 2. **Transcoding while receiving:** hide the ~10 s of transcoding inside the 15 s transfer. The protocol does not change.
+2a. **Installer way C** (one click over USB serial DFU) after `TEST-PLAN-web-installer.md` passes; first a board test of serial DFU with `adafruit-nrfutil dfu serial --singlebank` that the ring and queue survive. A firmware version (date + commit) visible over USB would also help users; a new command `VERSION` would be a protocol change (note for the watch chat).
 3. Later: files and pictures (2 MB ceiling; over LoRa at 1 % airtime that is ~15–20 KB per hour); external flash.
 
 ## 9. How to work with the user

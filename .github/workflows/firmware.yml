@@ -1,0 +1,124 @@
+# Builds the node firmware and the storage eraser from scratch on a GitHub-hosted runner, runs the
+# host tests, and publishes the browser installer (web/) with the fresh build on GitHub Pages.
+# A tag v* also creates a GitHub release with the same files.
+#
+# One-time repository setting: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags and commit dates for the version string
+
+      - name: Cache tool downloads
+        uses: actions/cache@v4
+        with:
+          path: firmware/.build/downloads
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('firmware/host/bootstrap-build.sh') }}
+
+      - name: Bootstrap the build environment (arduino-cli, Heltec BSP, Arm GCC, CMSIS)
+        run: sh firmware/host/bootstrap-build.sh
+
+      - name: Fetch pinned libraries (microReticulum, RadioLib, Opus, Codec2, ...)
+        run: sh firmware/fetch-deps.sh
+
+      - name: Host tests
+        run: sh firmware/test-host.sh
+
+      - name: Build the firmware
+        run: bash firmware/build-t114.sh 2>&1 | tee build-t114.log
+
+      - name: Build the storage eraser
+        run: bash firmware/build-t114.sh --eraser 2>&1 | tee build-eraser.log
+
+      - name: No compiler warnings
+        run: |
+          if grep -n 'warning:' build-t114.log build-eraser.log; then
+            echo "::error::the build printed warnings"
+            exit 1
+          fi
+
+      - name: Assemble the installer site
+        run: sh firmware/host/make-site.sh _site
+
+      - name: Upload the firmware files
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: _site/firmware
+          if-no-files-found: error
+
+      - name: Upload the site for Pages
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # Pages follow main (the github-pages environment allows only the default branch by default);
+  # tags get a release instead.
+  pages:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: firmware
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd firmware
+          for f in reticulim-t114.uf2 reticulim-t114-eraser.uf2 reticulim-t114.hex; do
+            cp "$f" "${f%.*}-$TAG.${f##*.}"
+          done
+          {
+            echo "Reticulim node firmware $TAG for the Heltec Mesh Node T114 V2."
+            echo
+            echo "Install from the browser: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+            echo
+            echo "- \`reticulim-t114-$TAG.uf2\`: the firmware (copy onto the HT-n5262 drive)."
+            echo "- \`reticulim-t114-eraser-$TAG.uf2\`: run it first when the node had any other firmware."
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Firmware $TAG" --notes-file notes.md \
+            reticulim-t114-$TAG.uf2 reticulim-t114-eraser-$TAG.uf2 reticulim-t114-$TAG.hex SHA256SUMS NOTICE.txt manifest.json
